@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spatial Orientation (VLR) – Static</title>
+  <style>
+    :root{--bg:#f8fafc;--ink:#0f172a;--muted:#64748b;--card:#ffffff;--border:#e2e8f0;--accent:#111827;}
+    *{box-sizing:border-box} html,body{height:100%} body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";}
+    .wrap{max-width:1080px;margin:0 auto;padding:24px}
+    .row{display:grid;grid-template-columns:1fr;gap:24px}
+    @media(min-width:900px){.row{grid-template-columns:2fr 1fr}}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:0 1px 3px rgb(0 0 0 / .05);padding:16px;position:relative}
+    h1{margin:0;font-size:22px;font-weight:700}
+    .header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+    .chips{display:flex;gap:8px;flex-wrap:wrap}
+    .chip{border:1px solid var(--border);background:#fff;color:var(--ink);padding:8px 12px;border-radius:999px;font-size:14px;cursor:pointer}
+    .chip.active{background:#0f172a;border-color:#0f172a;color:#fff}
+    .btn{padding:10px 14px;border-radius:14px;border:1px solid var(--border);background:#fff;cursor:pointer}
+    .btn.primary{background:#0f172a;border-color:#0f172a;color:#fff}
+    .btn.success{background:#059669;border-color:#059669;color:#fff}
+    .btn:disabled{opacity:.6;cursor:not-allowed}
+    .muted{color:var(--muted)}
+    canvas{width:100%;height:360px;border-radius:16px;border:1px solid var(--border);background:#fff;display:block}
+    .corner{position:absolute;top:12px;right:16px;font-size:54px;font-weight:800;color:#cbd5e1;user-select:none}
+    .row2{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
+    input[type=number]{width:100px;padding:10px 12px;border-radius:12px;border:1px solid var(--border);font-size:16px}
+    footer{margin-top:32px;text-align:center;font-size:12px;color:#94a3b8}
+    .list ul{margin:0 0 0 18px;padding:0} .list li{margin:6px 0}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <h1>Spatial Orientation (VLR)</h1>
+      <div class="chips" id="diffChips">
+        <button class="chip active" data-d="easy">Easy</button>
+        <button class="chip" data-d="medium">Medium</button>
+        <button class="chip" data-d="hard">Hard</button>
+      </div>
+    </div>
+
+    <div class="row" id="mainRow">
+      <div class="card">
+        <div class="corner" id="cornerLR">L</div>
+        <canvas id="cnv" width="720" height="460"></canvas>
+        <div class="row2" id="panelAnim"><span class="muted">Kijk goed… tel de <b id="lrWord">linkse</b> bochten.</span></div>
+        <div class="row2" id="panelAnswer" style="display:none">
+          <input id="answer" type="number" inputmode="numeric" placeholder="Antwoord">
+          <button class="btn primary" id="btnSubmit">Indienen</button>
+          <button class="btn" id="btnShow" title="Toon bochten in oefenmodus">Toon bochten</button>
+        </div>
+        <div class="row2" id="panelFeedback" style="display:none">
+          <div class="btn">Correct aantal: <b id="correctVal">0</b></div>
+          <button class="btn primary" id="btnNext">Volgende</button>
+        </div>
+        <div class="row2" id="panelDone" style="display:none">
+          <div>Klaar! Jouw score: <b id="finalScore">0/20</b> (<span id="finalPct">0%</span>).</div>
+          <button class="btn" id="btnBack">Terug naar menu</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="list">
+          <div class="muted" style="text-transform:uppercase;font-size:12px;letter-spacing:.08em;margin-bottom:6px">Modes</div>
+          <div class="row2">
+            <button class="btn success" id="btnPractice">Oefenen</button>
+            <button class="btn primary" id="btnTest">Start test</button>
+            <button class="btn" id="btnRefresh">Vernieuw</button>
+          </div>
+
+          <div style="height:12px"></div>
+          <div class="muted" style="text-transform:uppercase;font-size:12px;letter-spacing:.08em;margin-bottom:6px">Hints</div>
+          <ul>
+            <li>Concentreer op de knikpunten; negeer rechte stukken.</li>
+            <li>Tel <b>alleen</b> de letter rechtsboven: L = links, R = rechts.</li>
+            <li>Segmenten verdwijnen; de zichtbare “window” schuift mee.</li>
+            <li>Geen herhalingen binnen je sessie.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <footer>Static build – geen bundler nodig. Upload deze map naar GitHub Pages (branch root) of drag-and-drop naar Netlify.</footer>
+  </div>
+
+<script>
+(function(){
+  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+  const rand=(a=0,b=1)=>a+Math.random()*(b-a);
+  const cross=(ax,ay,bx,by)=>ax*by-ay*bx;
+  function computeTurnCounts(points){
+    let left=0,right=0;
+    for(let i=1;i<points.length-1;i++){
+      const a=points[i-1], b=points[i], c=points[i+1];
+      const z=cross(b.x-a.x,b.y-a.y,c.x-b.x,c.y-b.y);
+      if(z>0) right++; else if(z<0) left++;
+    }
+    return {left,right};
+  }
+  function polyBounds(ps){
+    let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+    for(const p of ps){ minX=Math.min(minX,p.x); maxX=Math.max(maxX,p.x); minY=Math.min(minY,p.y); maxY=Math.max(maxY,p.y); }
+    return {minX,minY,maxX,maxY,w:maxX-minX,h:maxY-minY};
+  }
+  function normalize(ps,w,h,margin=28){
+    const b=polyBounds(ps);
+    const sx=(w-2*margin)/(b.w||1), sy=(h-2*margin)/(b.h||1);
+    const s=Math.min(sx,sy);
+    return ps.map(p=>({x:margin+(p.x-b.minX)*s,y:margin+(p.y-b.minY)*s}));
+  }
+  function hashSig(str){
+    let h=2166136261>>>0;
+    for(let i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,16777619); }
+    return (h>>>0).toString(36);
+  }
+  function makeProblem({difficulty,w,h}){
+    const P={
+      easy:{tMin:5,tMax:7,aMin:35,aMax:135,lMin:80,lMax:120,window:5,speed:850},
+      medium:{tMin:7,tMax:9,aMin:30,aMax:135,lMin:70,lMax:110,window:3,speed:650},
+      hard:{tMin:9,tMax:12,aMin:25,aMax:140,lMin:60,lMax:100,window:2,speed:520},
+    }[difficulty];
+    const turns=Math.floor(rand(P.tMin,P.tMax+1));
+    const N=turns+1;
+    let theta=rand(0,Math.PI*2);
+    if(Math.random()<0.6) theta=rand(-0.25*Math.PI,0.25*Math.PI);
+    const pts=[{x:0,y:0}], signed=[];
+    for(let i=0;i<N;i++){
+      const len=rand(P.lMin,P.lMax);
+      const dx=Math.cos(theta)*len, dy=Math.sin(theta)*len;
+      pts.push({x:pts[pts.length-1].x+dx, y:pts[pts.length-1].y+dy});
+      if(i<N-1){
+        const s=Math.random()<0.5?-1:1;
+        const step=rand(P.aMin,P.aMax)*(Math.PI/180);
+        theta+=s*step; signed.push(s*step);
+      }
+    }
+    const norm=normalize(pts,w,h,28).map(p=>({x:p.x+rand(-.5,.5),y:p.y+rand(-.5,.5)}));
+    const counts=computeTurnCounts(norm);
+    const instruction=Math.random()<0.5?'L':'R';
+    const coarse=signed.map(a=>(a>=0?'R':'L')+String.fromCharCode(97+Math.floor((Math.abs(a)/Math.PI)*25))).join('');
+    const sig=hashSig(`${coarse}|${turns}|${Math.round(norm[1].x)}${Math.round(norm[1].y)}`);
+    return {points:norm,counts,instruction,window:P.window,speed:P.speed,signature:sig,turns};
+  }
+
+  // --- State & DOM ---
+  const cnv=document.getElementById('cnv');
+  const ctx=cnv.getContext('2d');
+  const corner=document.getElementById('cornerLR');
+  const lrWord=document.getElementById('lrWord');
+  const panelAnim=document.getElementById('panelAnim');
+  const panelAnswer=document.getElementById('panelAnswer');
+  const panelFeedback=document.getElementById('panelFeedback');
+  const panelDone=document.getElementById('panelDone');
+  const correctVal=document.getElementById('correctVal');
+  const finalScore=document.getElementById('finalScore');
+  const finalPct=document.getElementById('finalPct');
+  const answer=document.getElementById('answer');
+  const btnSubmit=document.getElementById('btnSubmit');
+  const btnShow=document.getElementById('btnShow');
+  const btnNext=document.getElementById('btnNext');
+  const btnPractice=document.getElementById('btnPractice');
+  const btnTest=document.getElementById('btnTest');
+  const btnBack=document.getElementById('btnBack');
+  const btnRefresh=document.getElementById('btnRefresh');
+  const diffChips=document.getElementById('diffChips');
+
+  let difficulty='easy';
+  let mode='menu'; // 'menu' | 'practice' | 'test'
+  let phase='anim'; // 'anim' | 'answer' | 'feedback' | 'done'
+  let qIndex=0, score=0;
+  let problem=null, step=1, timer=null;
+  const used = new Set( (()=>{ try{ return JSON.parse(sessionStorage.getItem('vlr-used')||'[]')}catch{ return [] }})() );
+
+  function setDiff(d){
+    difficulty=d;
+    for(const b of diffChips.querySelectorAll('button')){
+      b.classList.toggle('active', b.dataset.d===d);
+    }
+  }
+
+  function newProblem(){
+    let tries=0, p;
+    do{ p=makeProblem({difficulty,w:cnv.width,h:cnv.height}); tries++; if(tries>50) break; } while(used.has(p.signature));
+    used.add(p.signature);
+    sessionStorage.setItem('vlr-used', JSON.stringify(Array.from(used)));
+    return p;
+  }
+
+  function showPanels(a=false,b=false,c=false,d=false){
+    panelAnim.style.display=a?'':'none';
+    panelAnswer.style.display=b?'':'none';
+    panelFeedback.style.display=c?'':'none';
+    panelDone.style.display=d?'':'none';
+  }
+
+  function draw(highlightTurns=null){
+    const pts=problem.points;
+    const w=cnv.width, h=cnv.height;
+    ctx.clearRect(0,0,w,h);
+    ctx.lineCap='round'; ctx.lineJoin='round';
+    const last = clamp(step,0,pts.length-1);
+    const first = Math.max(1, last - problem.window);
+    for(let i=first;i<=last;i++){
+      const age=last-i;
+      const alpha=1 - age/(problem.window+1);
+      ctx.strokeStyle=`rgba(40,40,40,${0.2+0.8*alpha})`;
+      ctx.lineWidth=4+Math.max(0,2-age);
+      ctx.beginPath();
+      ctx.moveTo(pts[i-1].x,pts[i-1].y);
+      ctx.lineTo(pts[i].x,pts[i].y);
+      ctx.stroke();
+    }
+    if(last>=1){
+      const end=pts[last], prev=pts[last-1];
+      const ang=Math.atan2(end.y-prev.y,end.x-prev.x);
+      const size=10;
+      ctx.fillStyle='#343a40';
+      ctx.beginPath();
+      ctx.moveTo(end.x,end.y);
+      ctx.lineTo(end.x-Math.cos(ang-0.6)*size, end.y-Math.sin(ang-0.6)*size);
+      ctx.lineTo(end.x-Math.cos(ang+0.6)*size, end.y-Math.sin(ang+0.6)*size);
+      ctx.closePath();
+      ctx.fill();
+    }
+    if(highlightTurns){
+      for(let i=1;i<pts.length-1;i++){
+        const a=pts[i-1], b=pts[i], c=pts[i+1];
+        const z=cross(b.x-a.x,b.y-a.y,c.x-b.x,c.y-b.y);
+        const isRight = z>0;
+        const show = highlightTurns==='R' ? isRight : !isRight;
+        if(show){ ctx.fillStyle='rgba(16,185,129,.9)'; ctx.beginPath(); ctx.arc(b.x,b.y,5,0,Math.PI*2); ctx.fill(); }
+      }
+    }
+  }
+
+  function startRound(){
+    problem = newProblem();
+    corner.textContent = problem.instruction;
+    lrWord.textContent = problem.instruction==='L' ? 'linkse' : 'rechtse';
+    step=1; draw();
+    showPanels(true,false,false,false);
+    clearInterval(timer);
+    const totalSegs = problem.points.length-1;
+    timer = setInterval(()=>{
+      step++;
+      if(step>=totalSegs){ clearInterval(timer); showPanels(false,true,false,false); answer.focus(); draw(); }
+      else draw();
+    }, problem.speed);
+  }
+
+  function nextQuestion(){
+    if(mode==='test' && qIndex+1>=20){
+      phase='done'; showPanels(false,false,false,true);
+      finalScore.textContent = `${score}/20`; finalPct.textContent = Math.round((score/20)*100)+'%';
+      return;
+    }
+    qIndex++; startRound();
+  }
+
+  // Event wiring
+  diffChips.addEventListener('click', (e)=>{
+    const b=e.target.closest('button'); if(!b) return;
+    if(mode!=='menu' && mode!=='practice') return; // niet wisselen in test
+    setDiff(b.dataset.d);
+  });
+
+  btnPractice.onclick=()=>{ mode='practice'; qIndex=0; score=0; startRound(); };
+  btnTest.onclick   =()=>{ mode='test'; qIndex=0; score=0; startRound(); };
+  btnBack && (btnBack.onclick = ()=>{ mode='menu'; showPanels(true,false,false,false); startRound(); });
+  btnRefresh.onclick=()=>{ startRound(); };
+
+  btnSubmit.onclick = ()=>{
+    const v = parseInt((answer.value||'').trim(),10);
+    const correct = problem.instruction==='R' ? problem.counts.right : problem.counts.left;
+    correctVal.textContent = correct;
+    if(mode==='test' && Number.isFinite(v) && v===correct) score++;
+    showPanels(false,false,true,false);
+    draw(problem.instruction);
+  };
+  btnShow.onclick = ()=>{ draw(problem.instruction); };
+  btnNext.onclick = ()=>{ nextQuestion(); };
+
+  // init
+  setDiff('easy');
+  startRound();
+})();
+</script>
+</body>
+</html>
